@@ -10,6 +10,73 @@ PlanTrace is a static-HTML, vanilla-ES-module, native-Web-Components
 application. No build step, no bundler, no framework, no npm/Composer
 runtime dependency. PHP's only job is serving files.
 
+## Status and verification
+
+Status: **working prototype**. Source was reviewed against the claims below, but nothing here has been verified in production or against real scans.
+
+What has been verified:
+
+- The app boots and runs under `php -S` (PHP 8.2.35): `/` returned HTTP 200, `/api/health` returned `{"status":"ok", ...}`, and the Prepare, Review and Export screens rendered with no console errors in headless Chromium. The screenshots below came from that run.
+- The real demo-project, `dxf-export` and `svg-export` ES modules, imported from a throwaway Node 22 script (not committed), produced output for all three demo sheets. The First Floor sheet exported a 7,762-character DXF that ends in `EOF` and a 10,333-character SVG that starts with an XML prolog.
+
+What has not been verified:
+
+- The "Trace" step is a deterministic synthetic provider (`demo-trace-provider.js`). It does not read image pixels, so the "AI confidence" values and review findings in the screenshots are scripted, not measured from a scan. No real scan was processed.
+- Exported DXF files were not opened in AutoCAD or any other CAD application.
+- There is no automated test suite in the repository (see Tests).
+
+## Screenshots
+
+Captured from the running app with the built-in demo project ("800 Green Street", three synthetic sheets). No real plans or personal data are shown.
+
+![PlanTrace Prepare step showing the sheet list, rotate/crop/calibration controls and the review queue for the synthetic demo project](docs/screenshots/prepare.png)
+
+![PlanTrace Review step with the SVG workspace in overlay mode and the review queue of low-confidence findings](docs/screenshots/review.png)
+
+![PlanTrace Export dialog listing per-sheet DXF and SVG downloads and whole-project JSON export, with the "starting point only" warning](docs/screenshots/export.png)
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Browser
+    Shell[pt-app-shell + pt-* Web Components] --> Store[PlanDocumentStore<br/>undo/redo, autosave]
+    Shell --> Repo[indexeddb-project-repository]
+    Store --> Pure[geometry, snapping, units, review]
+    Shell --> Trace[trace-provider<br/>demo-trace-provider: synthetic]
+    Shell --> Export[dxf / svg / json export]
+    Repo --> IDB[(IndexedDB 'plantrace')]
+    Repo --> Remote[remote-asset-store]
+  end
+  Remote -->|image bytes| API[public/api/uploads.php<br/>+ src/Http/UploadStore.php]
+  API --> Disk[(storage/uploads)]
+```
+
+Project documents live only in the browser's IndexedDB; the PHP side stores uploaded source-image bytes and nothing else. See `docs/ARCHITECTURE.md` for detail.
+
+## Quick start
+
+Run with PHP 8.2.35 (the version used for this check):
+
+```sh
+php -d upload_max_filesize=64M -d post_max_size=64M -S 127.0.0.1:8821 -t public public/router.php
+```
+
+Open <http://127.0.0.1:8821/>. This was run successfully: the page loaded, the demo project appeared, and `/api/health` responded. Use any free port (the "Run it" section below uses 8080).
+
+## Tests
+
+The repository has no committed automated tests, and the QA checklist further down cannot be reproduced from the repo. The only check run for this README was the ad-hoc export script described under "Status and verification".
+
+## Limitations
+
+- No computer vision: the trace step is synthetic, and its confidence values and findings are scripted. Real wall/door/window detection is planned, not implemented.
+- PDF input is not rasterised; only JPG/PNG/WebP are usable.
+- DXF export is a minimal hand-written writer (no blocks, no dimension entities, no embedded raster) and has not been validated in CAD software.
+- No server-side project storage: documents exist only in the browser's IndexedDB plus manual JSON backup.
+- The upload API has no authentication or quota.
+- The UI is desktop-first, with no touch-first design.
+
 ## Run it
 
 ```sh
